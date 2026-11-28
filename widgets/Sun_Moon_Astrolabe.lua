@@ -12,9 +12,13 @@ local Weather = dofile(root .. 'lib/Weather_Data.lua')
 local Prayer = dofile(root .. 'lib/Prayer_Data.lua')
 local Hover = dofile(root .. 'lib/Hover_State.lua')
 local Markers = dofile(root .. 'lib/Astrolabe_Prayer_Markers.lua')
+local Curve = dofile(root .. 'lib/Solar_Curve.lua')
 local settings = dofile(root .. 'lib/Settings.lua')
 local SCALE = settings.scale('sun_moon')
 local FONT = settings.get('appearance', 'font', 'DejaVu Sans')
+local TIMELINE_MODE = settings.get('appearance', 'sun_moon_timeline_mode', 'bar')
+assert(TIMELINE_MODE == 'bar' or TIMELINE_MODE == 'curve',
+    'appearance.sun_moon_timeline_mode must be bar or curve')
 local PI = math.pi
 local CX, CY, R = 190, 166, 104
 local WIDTH, HEIGHT = 416, 432
@@ -25,8 +29,8 @@ local BLUE = { 0.388, 0.702, 0.929 }
 local CORAL = { 1.0, 0.522, 0.376 }
 local ROSE = { 0.961, 0.431, 0.510 }
 local MAGENTA = { 0.90, 0.35, 0.84 }
--- Keep dial golden windows aligned with the bar's +/- .05-day gradient.
--- The current bar uses 5% of 24 hours = 72 minutes, NOT solar elevation.
+-- 72-minute golden window around the sun dial, consistent with the light timeline.
+-- This is an artistic sunrise/sunset effect, not measured solar elevation.
 local GOLDEN_WINDOW_SECONDS = 0.05 * 86400
 -- Dial overlay opacity (0 = invisible, 1 = solid). Adjust these two values.
 -- They control both the main stroke and its soft glow; no settings.ini change.
@@ -34,31 +38,81 @@ local GOLDEN_HOUR_OPACITY = 0.50
 local LAST_THIRD_OPACITY = 0.50
 local show_prayers = false
 local last_prayer_ensure = 0
--- Reuse the existing rectangle hit-testing, but NEVER activate on hover.
--- A left click on the dial or 24h bar toggles persistent prayer overlays.
 local zones = Hover.new(0)
+-- In curve mode a short click on the graph keeps the original prayer toggle;
+-- a drag previews the selected clock time. The dial always toggles prayers.
+local dragging, moved, press_x = false, false, nil
+local scrub_fraction, scrub_until = nil, nil
+local SCRUB_HOLD_SECONDS = 10
 
-function conky_on_mouse(event)
-    if event and event.type == 'button_down' and event.button == 'left'
-        and zones:contains('astrolabe', event.x, event.y) then
-        show_prayers = not show_prayers
-        return true
+local function monotonic_seconds()
+    -- Fedora/Linux monotonic clock. No extra dependency or subprocess per frame.
+    local file = io.open('/proc/uptime', 'r')
+    if file then
+        local line = file:read('*l')
+        file:close()
+        local n = line and tonumber(line:match('^([%d.]+)'))
+        if n then return n end
     end
-    return false
+    return os.time() -- fallback when /proc/uptime is unavailable
 end
 
 local function hit_rectangle(x1, y1, x2, y2)
-    -- Cairo's design-space coordinates are translated by (18,18) AFTER scaling.
-    -- Conky mouse coordinates are window pixels, not Cairo design coordinates.
     return { (x1 + 18) * SCALE, (y1 + 18) * SCALE,
         (x2 + 18) * SCALE, (y2 + 18) * SCALE }
 end
 
 local function update_click_zones()
-    zones:set_zone('astrolabe', {
-        hit_rectangle(24, 19, 356, 307),  -- dial, tick ring and captions
-        hit_rectangle(20, 310, 360, 382), -- 24-hour bar and duration labels
-    })
+    zones:set_zone('astrolabe_dial', {hit_rectangle(24, 19, 356, 307)})
+    if TIMELINE_MODE == 'bar' then
+        zones:set_zone('astrolabe_bar', {hit_rectangle(20, 310, 360, 382)})
+    else
+        zones:set_zone('astrolabe_curve', {hit_rectangle(20, 351, 360, 410)})
+    end
+end
+
+local function scrub_at(x)
+    local local_x = x / SCALE - 18
+    scrub_fraction = math.max(0, math.min(1, (local_x - Curve.x) / Curve.width))
+    scrub_until = monotonic_seconds() + SCRUB_HOLD_SECONDS
+end
+
+function conky_on_mouse(event)
+    if not event then return false end
+    if TIMELINE_MODE == 'curve' then
+        if event.type == 'mouse_move' and dragging then
+            if math.abs(event.x - press_x) > 3 * SCALE then moved = true end
+            if moved then scrub_at(event.x) end
+            return moved
+        end
+        if event.type == 'mouse_leave' and dragging then
+            dragging = false
+            return false
+        end
+        if event.type == 'button_up' and event.button == 'left' and dragging then
+            dragging = false
+            if not moved then show_prayers = not show_prayers end
+            return true
+        end
+    end
+    if event.type ~= 'button_down' or event.button ~= 'left' then return false end
+    if zones:contains('astrolabe_dial', event.x, event.y) then
+        dragging = false
+        show_prayers = not show_prayers
+        return true
+    end
+    if TIMELINE_MODE == 'bar' then
+        if zones:contains('astrolabe_bar', event.x, event.y) then
+            show_prayers = not show_prayers
+            return true
+        end
+    else
+        if zones:contains('astrolabe_curve', event.x, event.y) then
+            dragging, moved, press_x = true, false, event.x
+            return true
+        end
+    end
+    return false
 end
 
 local function color(cr, c, alpha)
@@ -455,7 +509,7 @@ end
 local function add_stop(p, at, c, alpha)
     cairo_pattern_add_color_stop_rgba(p, clamp(at), c[1], c[2], c[3], alpha or 1)
 end
-local function draw_timeline(cr, now, schedule)
+local function draw_bar_timeline(cr, now, schedule)
     if schedule then
         text_at(cr, 'DAY', 28, 318, 9.5, GOLD, 'left', true, .9)
         text_at(cr, duration(schedule.day_seconds), 28, 338, 18, WHITE)
@@ -502,6 +556,135 @@ local function draw_timeline(cr, now, schedule)
     rounded(cr, pos - 2, y - 3, 4, h + 6, 2)
     color(cr, WHITE, 1)
     cairo_fill(cr)
+end
+
+-- Draw the stylized V3 24-hour spectrum entirely through Cairo (no HTML/SVG).
+-- Actual cached sunrise/sunset drive the gradient stops and wave zero-crossings.
+local function curve_path(cr, sr, ss, close_area)
+    local n = 128
+    cairo_move_to(cr, Curve.x, Curve.y(0, sr, ss))
+    for i = 1, n do
+        local t = i / n
+        cairo_line_to(cr, Curve.x_at(t), Curve.y(t, sr, ss))
+    end
+    if close_area then
+        cairo_line_to(cr, Curve.x + Curve.width, Curve.horizon_y)
+        cairo_line_to(cr, Curve.x, Curve.horizon_y)
+        cairo_close_path(cr)
+    end
+end
+
+local function glow(cr, x, y, radius, r, g, b, alpha)
+    local p = cairo_pattern_create_radial(x, y, 0, x, y, radius)
+    cairo_pattern_add_color_stop_rgba(p, 0, r, g, b, alpha)
+    cairo_pattern_add_color_stop_rgba(p, .34, r, g, b, alpha * .52)
+    cairo_pattern_add_color_stop_rgba(p, 1, r, g, b, 0)
+    cairo_set_source(cr, p)
+    cairo_arc(cr, x, y, radius, 0, 2 * PI)
+    cairo_fill(cr)
+    cairo_pattern_destroy(p)
+end
+
+local function draw_curve_timeline(cr, now, schedule, selected_fraction)
+    if not schedule then
+        text_at(cr, 'WAITING FOR SUNRISE / SUNSET DATA', CX, 336, 9.5, MUTED, 'center')
+        return
+    end
+    local sr, ss = time_fraction(schedule.sunrise_ts), time_fraction(schedule.sunset_ts)
+    if not Curve.valid_times(sr, ss) then return end
+    local noon = (sr + ss) / 2
+    -- Keep the existing duration summary untouched.
+    text_at(cr, 'DAY', 28, 318, 9.5, GOLD, 'left', true, .9)
+    text_at(cr, duration(schedule.day_seconds), 28, 338, 18, WHITE)
+    text_at(cr, 'NIGHT', 352, 318, 9.5, BLUE, 'right', true, .9)
+    text_at(cr, duration(schedule.night_seconds), 352, 338, 18, WHITE, 'right')
+    text_at(cr, (schedule.day and 'DAY ' or 'NIGHT ') ..
+        string.format('%d%%', math.floor(schedule.fraction * 100 + .5)),
+        CX, 335, 9.8, MUTED, 'center', true, .5)
+
+    -- Subtle surrounding dawn/dusk atmosphere outside the filled silhouette.
+    local dawn_x, dusk_x = Curve.x_at(sr), Curve.x_at(ss)
+    glow(cr, dawn_x, Curve.horizon_y, 35, 1, .55, .37, .12)
+    glow(cr, dusk_x, Curve.horizon_y, 39, 1, .45, .48, .14)
+    cairo_save(cr)
+    curve_path(cr, sr, ss, true)
+    cairo_clip(cr)
+    local spectrum = cairo_pattern_create_linear(Curve.x, 0, Curve.x + Curve.width, 0)
+    for _, stop in ipairs(Curve.stops(sr, ss)) do
+        cairo_pattern_add_color_stop_rgba(spectrum, stop.at, stop.r, stop.g, stop.b, .88)
+    end
+    cairo_set_source(cr, spectrum)
+    cairo_rectangle(cr, Curve.x, 350, Curve.width, 51)
+    cairo_fill(cr)
+    cairo_pattern_destroy(spectrum)
+    -- Light remains within the shape; brightest around local solar noon.
+    glow(cr, Curve.x_at(noon), Curve.y(noon, sr, ss) + 4,
+        48, 1, 1, .94, .58)
+    glow(cr, dawn_x, Curve.horizon_y, 31, 1, .68, .40, .26)
+    glow(cr, dusk_x, Curve.horizon_y, 35, 1, .46, .54, .30)
+    cairo_restore(cr)
+
+    color(cr, { .61, .67, .74 }, .46)
+    cairo_set_line_width(cr, .75)
+    cairo_move_to(cr, Curve.x, Curve.horizon_y)
+    cairo_line_to(cr, Curve.x + Curve.width, Curve.horizon_y)
+    cairo_stroke(cr)
+    -- Thin neutral silver silhouette, distinct from the expressive fill.
+    curve_path(cr, sr, ss, false)
+    cairo_set_line_width(cr, 1.1)
+    color(cr, { .72, .76, .82 }, .88)
+    cairo_stroke(cr)
+
+    local t = selected_fraction or time_fraction(now)
+    local px, py = Curve.x_at(t), Curve.y(t, sr, ss)
+    local is_day = t >= sr and t <= ss
+    glow(cr, px, py, 12, is_day and 1 or .58, is_day and .92 or .70, 1, .60)
+    dot(cr, px, py, 4.2, is_day and { 1, .965, .88 } or { .79, .84, 1 }, 1)
+    dot(cr, px, py, 1.5, WHITE, 1)
+end
+
+local function draw_curve_prayer_markers(cr, markers, schedule)
+    if not schedule then return end
+    for _, marker in ipairs(markers) do
+        local mx = Curve.x_at(marker.bar_fraction)
+        -- All five prayer ticks share the fixed horizontal horizon, not the wave.
+        local my = Curve.horizon_y
+        local tint = marker.daytime and GOLD or BLUE
+        color(cr, tint, .96)
+        cairo_set_line_width(cr, 1.1)
+        cairo_move_to(cr, mx, my - 6)
+        cairo_line_to(cr, mx, my + 6)
+        cairo_stroke(cr)
+        dot(cr, mx, my, 2.2, tint, 1)
+        text_at(cr, marker.short, mx, my + 16, 9.4, WHITE, 'center', true)
+    end
+end
+
+local function active_curve_fraction(now)
+    if scrub_fraction and scrub_until and monotonic_seconds() < scrub_until then
+        return scrub_fraction
+    end
+    scrub_fraction, scrub_until = nil, nil
+    return time_fraction(now)
+end
+
+-- While exploring the curve, keep the dial's progress indicator in sync.
+-- The physical moon phase and the displayed daily solar events remain live.
+local function preview_dial(schedule, selected)
+    if not schedule or TIMELINE_MODE ~= 'curve' then return schedule end
+    local sr, ss = time_fraction(schedule.sunrise_ts), time_fraction(schedule.sunset_ts)
+    if not Curve.valid_times(sr, ss) then return schedule end
+    local copy = {}
+    for k, v in pairs(schedule) do copy[k] = v end
+    if selected >= sr and selected < ss then
+        copy.day = true
+        copy.fraction = (selected - sr) / (ss - sr)
+    else
+        copy.day = false
+        local night = 1 - (ss - sr)
+        copy.fraction = (selected < sr and selected + 1 - ss or selected - ss) / night
+    end
+    return copy
 end
 
 -- The last third of the Islamic night starts at the API's Lastthird time
@@ -571,13 +754,22 @@ function conky_main()
     cairo_scale(cr, SCALE, SCALE)
     -- Window pixels outside the dial and labels remain fully transparent.
     cairo_translate(cr, 18, 18) -- preserve the original Astrolabe layout and padding
-    draw_dial(cr, schedule)
+    local selected = TIMELINE_MODE == 'curve' and active_curve_fraction(now) or nil
+    draw_dial(cr, preview_dial(schedule, selected))
     draw_moon(cr, phase_name, illum_pct, cycle, illum, schedule and schedule.day or false)
-    draw_timeline(cr, now, schedule)
+    if TIMELINE_MODE == 'curve' then
+        draw_curve_timeline(cr, now, schedule, selected)
+    else
+        draw_bar_timeline(cr, now, schedule)
+    end
     if markers then
         draw_last_third(cr, markers.last_third)
         draw_dial_prayer_markers(cr, markers)
-        draw_bar_prayer_markers(cr, markers)
+        if TIMELINE_MODE == 'curve' then
+            draw_curve_prayer_markers(cr, markers, schedule)
+        else
+            draw_bar_prayer_markers(cr, markers)
+        end
     end
     cairo_destroy(cr)
     Surface.release(surface)

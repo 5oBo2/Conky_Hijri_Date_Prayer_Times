@@ -93,6 +93,9 @@ def validate(cp):
         scale = cp.getfloat("appearance", key)
         if not 0.3 <= scale <= 3:
             raise ValueError(f"{key} must be between 0.3 and 3")
+    timeline_mode = cp.get("appearance", "sun_moon_timeline_mode", fallback="bar")
+    if timeline_mode not in ("bar", "curve"):
+        raise ValueError("appearance.sun_moon_timeline_mode must be bar or curve")
     if cp.getint("behavior", "elapsed_minutes") < 0:
         raise ValueError("elapsed_minutes must be nonnegative")
     for prayer in ("fajr", "dhuhr", "asr", "maghrib", "isha"):
@@ -521,6 +524,9 @@ def main():
         change(
             cp, "appearance", "sun_moon_scale", "Astrolabe scale (1.0 = design size)"
         )
+        cp["appearance"].setdefault("sun_moon_timeline_mode", "bar")
+        change(cp, "appearance", "sun_moon_timeline_mode",
+               "24-hour light display (bar / curve)")
 
     if target != "shared":
         print("\nPosition / screen layout")

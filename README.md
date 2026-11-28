@@ -586,7 +586,47 @@ prayer and weather workers refresh their location-keyed caches automatically.
 
 - **Prayer + Hijri:** `workers/prayer_fetch.py` uses Aladhan to populate the `CONKY_PRAYER_V2` cache consumed by `lib/Prayer_Data.lua`, including the API's `Lastthird` time (not an estimate calculated in Lua). The Hijri date rolls at Maghrib; the month names Muharram, Rajab, Dhul Qidah and Dhul Hijjah use the configured `appearance.next_prayer_color` accent. Other month names remain white. **Left-click the seventh Prayer column** to switch its label/time between **Midnight** and **Last 3rd**. The column starts on Midnight at each launch; the post-Isha **Till Midnight** countdown never changes with this toggle. The hovered **Till Last 3rd** countdown keeps its normal color during its final 15 minutes; ordinary prayer countdowns retain the red final-15-minute warning. Prayer countdown and hover zones are configured with `elapsed_minutes`, `hover_failsafe_seconds`, `hover_debug_outline`, `hijri_offset_days`, and `athan_enabled`; see `docs/HOVER_ZONE.md` for the mouse-hook diagnostic. On Fedora 45 / Conky 1.24.2 XWayland the user verified that the click toggle works. Setting `update_interval = 0.25` in `configs/conky_prayer_times.conf` (manually, on the installed widget) makes the updated column appear within the next quarter-second refresh, at the cost of four redraws per second. No new setting is needed. Prayer time interpretation expects your system timezone to match the configured location.
 - **Weather:** `weather_fetch.py` uses Open-Meteo without an API key for noncommercial personal use, caching current conditions, sunrise/sunset and tomorrow-through-day-three daily forecast data in `~/.cache/conky-sun-weather/`. Weather remains independent of Date; enabling `date_and_weather` adds a *second* current-weather display and its three-day hover forecast inside Date without suppressing standalone Weather. Unavailable forecast data is omitted instead of showing invented or outdated rows.
-- **Astrolabe:** draws a transparent Sun/Moon dial with lunar phase, night progress and solar schedule from shared caches. It discards weather solar timestamps from a different calendar day (including after sleep/wake), falling back to today's prayer cache or temporarily showing a waiting state until fresh data arrives. The 24-hour bar and lunar phase continue to update. **Left-click either the dial or the 24-hour bar** to toggle five `F/D/A/M/I` prayer ticks/labels on both surfaces; they persist after mouse leave until clicked again (and reset when Conky restarts). Hover alone does nothing. When prayers are shown, a **magenta arc** on the night dial track marks the last third of the Islamic night from the *cached* `Lastthird` start to **Fajr** (not sunrise). Before sunrise this uses the previous evening's `Lastthird` and today's Fajr; afterward it uses today's `Lastthird` and tomorrow's Fajr. The dial uses the relevant night's Maghrib/Isha; the 24h bar always uses today's five prayers. **Two gold bands** directly on the daylight dial track are visible even without the prayer overlay, matching the bar's existing 5%-of-24-hours (72-minute) sunrise/sunset gradient windows. These are a visual approximation, not solar-elevation-derived photographic golden hours. Prayer markers wait for required cached dates instead of inventing times. `hover_failsafe_seconds` no longer controls Astrolabe prayer visibility. It redraws at 0.25 seconds while running. The Astrolabe has no background card; weather icons for standalone Weather and Date are rendered from original-artwork-matched Cairo paths.
+- **Astrolabe:** draws a transparent Sun/Moon dial with lunar phase, night progress and solar schedule from shared caches. It discards weather solar timestamps from a different calendar day (including after sleep/wake), falling back to today's prayer cache or temporarily showing a waiting state until fresh data arrives. The selected 24-hour bar/curve and lunar phase continue to update. **Left-click the dial or, in bar mode, the 24-hour bar (in curve mode, short-click the curve)** to toggle five `F/D/A/M/I` prayer ticks/labels on both surfaces; they persist after mouse leave until clicked again (and reset when Conky restarts). Hover alone does nothing. When prayers are shown, a **magenta arc** on the night dial track marks the last third of the Islamic night from the *cached* `Lastthird` start to **Fajr** (not sunrise). Before sunrise this uses the previous evening's `Lastthird` and today's Fajr; afterward it uses today's `Lastthird` and tomorrow's Fajr. The dial uses the relevant night's Maghrib/Isha; the 24h bar/curve always uses today's five prayers. **Two gold bands** directly on the daylight dial track are visible even without the prayer overlay, matching the bar's existing 5%-of-24-hours (72-minute) sunrise/sunset gradient windows. These are a visual approximation, not solar-elevation-derived photographic golden hours. Prayer markers wait for required cached dates instead of inventing times. `hover_failsafe_seconds` no longer controls Astrolabe prayer visibility. It redraws at 0.25 seconds while running. The Astrolabe has no background card; weather icons for standalone Weather and Date are rendered from original-artwork-matched Cairo paths.
+
+### Astrolabe 24-hour display: V3 curve or original bar
+
+The `[appearance]` setting `sun_moon_timeline_mode` selects the lower 24-hour
+solar display independently of widget scale and placement:
+
+```ini
+[appearance]
+sun_moon_timeline_mode = curve  # curve or bar
+```
+
+Change it in `python3 configure.py --widget sun_moon` and restart only this
+widget: `python3 restart.py --widget sun_moon`. The active settings and both
+provided Home/Office profiles start in `curve` mode. Older settings without
+this key continue using the original `bar`.
+
+- **Curve:** a shallow stylized daylight/night wave rendered in Cairo, with
+  V3-derived amber/gold noon glow, coral sunset, violet twilight, indigo and
+  deep blue night; a silver outline; real local daily sunrise/sunset from the
+  existing cache; and a live position dot. The lower curve has no heading,
+  clock labels, phase/status text, playback controls, or decorative
+  sunrise/sunset/noon dots. Prayer ticks sit on the **horizontal horizon**
+  with their short labels immediately below it. Solar noon is the
+  sunrise/sunset midpoint. This is an artistic cycle visualization **not a
+  physical solar-altitude plot** or measured golden-hour calculation.
+- **Interactions:** click the dial or short-click the curve to toggle the five
+  prayer markers. Drag across the curve to preview a time (including the dial
+  progress dot); the preview returns to live time after about 10 seconds.
+  The moon phase and prayer markers continue to represent real time.
+- **Bar:** keeps the original 8px sunrise/sunset timeline, day/night summary,
+  current-time marker and click-to-toggle prayer overlay unchanged.
+
+No WebView/browser is involved. Cairo patterns and Conky Lua mouse events drive
+this feature, so it works with the project's existing XWayland renderer. The
+curve fits the existing 416×432 logical canvas without changing placement or
+layout dimensions. On the transparent desktop, the underlying wallpaper can
+influence how bright the fill appears. Dragging requires live KDE/Conky
+validation; see `tests/test_solar_curve.lua`,
+`tests/test_solar_curve_integration.lua`, and `tests/test_solar_curve_config.py`
+for offline checks.
 
 **Dial overlay transparency:** In `widgets/Sun_Moon_Astrolabe.lua`, edit
 `GOLDEN_HOUR_OPACITY = 0.60` for the two gold daylight arcs and
