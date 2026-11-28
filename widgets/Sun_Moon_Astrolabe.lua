@@ -602,10 +602,8 @@ local function draw_curve_timeline(cr, now, schedule, selected_fraction)
         string.format('%d%%', math.floor(schedule.fraction * 100 + .5)),
         CX, 335, 9.8, MUTED, 'center', true, .5)
 
-    -- Subtle surrounding dawn/dusk atmosphere outside the filled silhouette.
+    -- Keep dawn/dusk accents inside the filled silhouette, not on the wallpaper.
     local dawn_x, dusk_x = Curve.x_at(sr), Curve.x_at(ss)
-    glow(cr, dawn_x, Curve.horizon_y, 35, 1, .55, .37, .12)
-    glow(cr, dusk_x, Curve.horizon_y, 39, 1, .45, .48, .14)
     cairo_save(cr)
     curve_path(cr, sr, ss, true)
     cairo_clip(cr)

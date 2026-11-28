@@ -606,7 +606,8 @@ this key continue using the original `bar`.
 - **Curve:** a shallow stylized daylight/night wave rendered in Cairo, with
   V3-derived amber/gold noon glow, coral sunset, violet twilight, indigo and
   deep blue night; a silver outline; real local daily sunrise/sunset from the
-  existing cache; and a live position dot. The lower curve has no heading,
+  existing cache; and a live position dot. Dawn and dusk accents stay clipped
+  inside the curve, without an external atmospheric haze. The lower curve has no heading,
   clock labels, phase/status text, playback controls, or decorative
   sunrise/sunset/noon dots. Prayer ticks sit on the **horizontal horizon**
   with their short labels immediately below it. Solar noon is the

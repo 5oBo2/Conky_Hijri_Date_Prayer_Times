@@ -46,7 +46,7 @@ for _, name in ipairs({
     'cairo_pattern_destroy','cairo_set_antialias','cairo_scale',
     'cairo_translate','cairo_destroy','cairo_rectangle',
 }) do _G[name] = noop end
-local patterns, drawn, points, texts = {}, {}, {}, {}
+local patterns, drawn, points, texts, radials = {}, {}, {}, {}, {}
 local text_x, text_y = nil, nil
 _G.cairo_move_to = function(_,x,y) text_x, text_y = x, y end
 _G.cairo_arc = function(_,x,y,r)
@@ -61,7 +61,10 @@ end
 _G.cairo_pattern_create_linear = function()
     local p={stops={}}; patterns[#patterns+1]=p; return p
 end
-_G.cairo_pattern_create_radial = function() return {stops={}} end
+_G.cairo_pattern_create_radial = function(x, _, _, _, _, radius)
+    radials[#radials+1] = {x=x, radius=radius}
+    return {stops={}}
+end
 _G.cairo_pattern_add_color_stop_rgba = function(p,at,r,g,b,a)
     p.stops[#p.stops+1] = {at=at,r=r,g=g,b=b,a=a}
 end
@@ -83,7 +86,7 @@ local function has_text(part)
     return false
 end
 local function frame()
-    drawn,patterns,points,texts = {},{},{},{}
+    drawn,patterns,points,texts,radials = {},{},{},{},{}
     conky_main()
 end
 local function live_point()
@@ -93,6 +96,22 @@ end
 local function near(a,b) return math.abs(a-b) < .01 end
 frame()
 assert(near(live_point().x, Curve.x_at(14/24)), 'dot tracks local time')
+-- Dawn/dusk haze must not bleed outside the curve. Keep only the smaller,
+-- clipped accent glows (and the separate bright-noon bloom).
+local sr_x, ss_x = Curve.x_at(6.5/24), Curve.x_at(17.25/24)
+local noon_x = (sr_x + ss_x) / 2
+local function radial_count(x, radius)
+    local count = 0
+    for _,p in ipairs(radials) do
+        if near(p.x, x) and near(p.radius, radius) then count = count + 1 end
+    end
+    return count
+end
+assert(radial_count(sr_x, 35) == 0, 'external sunrise haze must be absent')
+assert(radial_count(ss_x, 39) == 0, 'external sunset haze must be absent')
+assert(radial_count(sr_x, 31) == 1, 'clipped sunrise accent must remain')
+assert(radial_count(ss_x, 35) == 1, 'clipped sunset accent must remain')
+assert(radial_count(noon_x, 48) == 1, 'bright-noon bloom must remain')
 for _,p in ipairs(points) do
     assert(p.kind ~= 'solar', 'sunrise/sunset/noon decorative dots must be absent')
 end
