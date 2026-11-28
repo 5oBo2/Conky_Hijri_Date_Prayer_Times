@@ -560,12 +560,13 @@ local function draw_hijri_reveal(cr, hijri, event, displayed_date, widget_width,
     end
 end
 
-local function draw_divider(cr, x, top_y, bottom_y)
+local function draw_divider(cr, x, top_y, bottom_y, color)
+    local ink = color or ACCENT
     local pat = cairo_pattern_create_linear(0, top_y, 0, bottom_y)
-    cairo_pattern_add_color_stop_rgba(pat, 0.0, ACCENT[1], ACCENT[2], ACCENT[3], 0.0)
-    cairo_pattern_add_color_stop_rgba(pat, 0.2, ACCENT[1], ACCENT[2], ACCENT[3], 0.58)
-    cairo_pattern_add_color_stop_rgba(pat, 0.8, ACCENT[1], ACCENT[2], ACCENT[3], 0.58)
-    cairo_pattern_add_color_stop_rgba(pat, 1.0, ACCENT[1], ACCENT[2], ACCENT[3], 0.0)
+    cairo_pattern_add_color_stop_rgba(pat, 0.0, ink[1], ink[2], ink[3], 0.0)
+    cairo_pattern_add_color_stop_rgba(pat, 0.2, ink[1], ink[2], ink[3], 0.58)
+    cairo_pattern_add_color_stop_rgba(pat, 0.8, ink[1], ink[2], ink[3], 0.58)
+    cairo_pattern_add_color_stop_rgba(pat, 1.0, ink[1], ink[2], ink[3], 0.0)
     cairo_set_source(cr, pat)
     cairo_set_line_width(cr, math.max(1.5, 1.2 * SCALE))
     cairo_move_to(cr, x, top_y)
@@ -856,10 +857,10 @@ function conky_main()
             + gregorian_divider_gap
         text(cr, gregorian_date, separator_x + gregorian_divider_gap,
             y_gregorian, WHITE)
-        -- Match the clock/weather divider: a slim, vertically faded line
-        -- using the same configured accent color.
+        -- Match the white date text while keeping the subtle vertical fade.
+        -- The clock/weather divider still uses the configured accent.
         draw_divider(cr, separator_x, y_gregorian - FONT_DATE * 0.78,
-            y_gregorian + FONT_DATE * 0.18)
+            y_gregorian + FONT_DATE * 0.18, WHITE)
     end
 
     -- Cairo font size is drawing state, not scoped to a helper. Restore the
