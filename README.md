@@ -53,6 +53,33 @@ without manually editing X/Y values. If an older profile lacks `[layout]`
 intent, run `--layout --widget all` once instead. Neither command restarts
 Conky; use `python3 restart.py` after validating the result.
 
+## Prayer Times: configurable Iqama highlight
+
+The elapsed `Since` countdown keeps its normal color except for its **minute
+digits**, which turn red from **5 minutes before Iqama** through **10 minutes
+after Iqama**, inclusive. Each Iqama time is configured as a delay *after*
+that day's Athan, rather than a fixed wall-clock time. For an Asr Athan at
+15:30 and a 15-minute delay, the red window is 15:40–15:55. The elapsed
+countdown's display duration (`behavior.elapsed_minutes`), hover behavior,
+and upcoming-prayer warnings are independent and unchanged.
+
+Edit the delays under `[behavior]` in `settings.ini`, or run
+`python3 configure.py --widget prayer` (also available through `--widget all`).
+The initial delays, applied to `settings.ini` and both `home` and `office`
+profiles, are:
+
+| Setting | Minutes after Athan |
+| --- | ---: |
+| `iqama_fajr_minutes` | 30 |
+| `iqama_dhuhr_minutes` | 15 |
+| `iqama_asr_minutes` | 15 |
+| `iqama_maghrib_minutes` | 10 |
+| `iqama_isha_minutes` | 20 |
+
+Values are nonnegative whole minutes. Run `python3 configure.py --check` to
+validate settings and `python3 restart.py --widget prayer` to apply changes.
+Switching profiles uses that profile's stored delays after restart.
+
 ## Prayer Times: next-prayer highlight and Jumu'ah (Task 5)
 
 The next upcoming prayer uses **option 05, the clickable Athan dot**, from

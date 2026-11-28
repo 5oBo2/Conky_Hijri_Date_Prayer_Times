@@ -16,6 +16,16 @@ assert(NOTIFY_LEAD >= 0 and NOTIFY_LEAD <= 3600,
     'behavior.notify_prayer_minutes must be between 0 and 60')
 
 local PRAYERS = { 'Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha' }
+-- Iqama is an offset after each Athan, not a fixed clock time.
+local IQAMA_DEFAULTS = { Fajr = 30, Dhuhr = 15, Asr = 15, Maghrib = 10, Isha = 20 }
+local IQAMA_MINUTES = {}
+for _, prayer in ipairs(PRAYERS) do
+    local key = 'iqama_' .. prayer:lower() .. '_minutes'
+    local minutes = settings.number('behavior', key, IQAMA_DEFAULTS[prayer])
+    assert(minutes >= 0 and minutes == math.floor(minutes),
+        'behavior.' .. key .. ' must be a nonnegative integer')
+    IQAMA_MINUTES[prayer] = minutes
+end
 local LABELS = { 'Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Midnight' }
 local HOVER_ZONE_PREFIX = 'prayer_column_'
 local RED = { 200 / 255, 55 / 255, 55 / 255, 200 / 255 }
@@ -380,8 +390,11 @@ function conky_main()
 
         if previous and (hover:visible('elapsed_above_fajr', now) or now - previous.ts <= ELAPSED_VISIBLE_SECONDS) then
             local elapsed = now - previous.ts
+            local iqama = IQAMA_MINUTES[previous.name] * 60
+            -- The elapsed minutes are red from 5 minutes before Iqama
+            -- through 10 minutes after it, including both boundaries.
             countdown(cr, 'Since ', previous, now, x0, 20 * SCALE,
-                elapsed > 5 * 60 and elapsed < 20 * 60)
+                elapsed >= iqama - 5 * 60 and elapsed <= iqama + 10 * 60)
         end
         if upcoming then
             countdown(cr, 'Till ', upcoming, now, x0, y0 + 30 * SCALE,

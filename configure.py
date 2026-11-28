@@ -95,6 +95,10 @@ def validate(cp):
             raise ValueError(f"{key} must be between 0.3 and 3")
     if cp.getint("behavior", "elapsed_minutes") < 0:
         raise ValueError("elapsed_minutes must be nonnegative")
+    for prayer in ("fajr", "dhuhr", "asr", "maghrib", "isha"):
+        key = f"iqama_{prayer}_minutes"
+        if cp.getint("behavior", key) < 0:
+            raise ValueError(f"{key} must be nonnegative")
     if cp.getint("behavior", "hover_failsafe_seconds", fallback=5) < 0:
         raise ValueError("hover_failsafe_seconds must be nonnegative")
     if cp.getint("behavior", "date_weather_hover_failsafe_seconds") < 0:
@@ -424,6 +428,10 @@ def main():
         change(
             cp, "behavior", "elapsed_minutes", "Auto-show elapsed minutes after Athan"
         )
+        print("\nIqama delays after Athan (minutes; elapsed turns red from 5 before to 10 after)")
+        for prayer in ("fajr", "dhuhr", "asr", "maghrib", "isha"):
+            change(cp, "behavior", f"iqama_{prayer}_minutes",
+                   f"{prayer.capitalize()} Iqama delay after Athan (minutes)")
         change(
             cp,
             "behavior",
