@@ -110,8 +110,9 @@ def validate(cp):
     cp.getint("behavior", "hijri_offset_days")
     cp.getboolean("behavior", "athan_enabled")
     cp.getboolean("behavior", "notifications_enabled", fallback=True)
+    cp.getboolean("behavior", "notify_prayer_at_time", fallback=True)
     cp.getboolean("behavior", "notify_fasting_days", fallback=True)
-    minutes = cp.getint("behavior", "notify_prayer_minutes", fallback=15)
+    minutes = cp.getint("behavior", "notify_prayer_minutes", fallback=20)
     if not 0 <= minutes <= 60:
         raise ValueError("notify_prayer_minutes must be between 0 and 60")
     if not 5 <= cp.getint("behavior", "weather_refresh_minutes") <= 180:
@@ -417,12 +418,14 @@ def main():
     if target in ("all", "shared", "prayer", "date"):
         # These are suite-wide controls shared by Prayer Times and Date.
         for key, default in (("notifications_enabled", "yes"),
-                             ("notify_prayer_minutes", "15"),
+                             ("notify_prayer_minutes", "20"),
+                             ("notify_prayer_at_time", "yes"),
                              ("notify_fasting_days", "yes")):
             cp["behavior"].setdefault(key, default)
         print("\nDesktop notifications (Prayer Times + Hijri Date)")
         change(cp, "behavior", "notifications_enabled", "Enable notifications (yes/no)")
         change(cp, "behavior", "notify_prayer_minutes", "Pre-event reminder lead (0..60 min; 0 disables)")
+        change(cp, "behavior", "notify_prayer_at_time", "Notify at each of the five prayer times (yes/no)")
         change(cp, "behavior", "notify_fasting_days", "White Days after-Maghrib reminders (yes/no)")
 
     if target in ("all", "prayer"):

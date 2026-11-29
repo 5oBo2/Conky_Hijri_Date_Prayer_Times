@@ -16,7 +16,9 @@
   In Ramadan the day-number styling for days 12..15 is WHITE, not RED.
 - Both widgets respect `[behavior]` `notifications_enabled=yes|no`,
   `notify_prayer_minutes=0..60`, and `notify_fasting_days=yes|no`.
-  Defaults are yes / 15 / yes. Settings are exposed by `configure.py`,
+  `notify_prayer_at_time=yes|no` independently controls the five prayers'
+  on-time alerts (not Sunrise/Midnight). Defaults are yes / 20 / yes / yes
+  respectively. Settings are exposed by `configure.py`,
   validated by `configure.py --check`, and diagnosed by `doctor.py`.
 
 ## Timing safety
@@ -24,7 +26,7 @@
 Cold start is not a reminder event. A running widget must observe crossing
 of the scheduled threshold; checks older than 120 seconds (sleep/wake) are
 ignored, and notifications more than 15 seconds late are suppressed.
-Pre-prayer reminders are therefore not backfilled after a restart, disconnection
+Pre-prayer and at-prayer notifications are therefore not backfilled after a restart, disconnection
 or prolonged pause. This is intentional: no stale notification bursts.
 
 At the Maghrib boundary the Date widget opens a two-minute window for the
@@ -41,7 +43,7 @@ The first sender to create an event-specific directory under
 `mkdir` is atomic even across the user's separate autostart Conky processes.
 The file `sent.cache` is only a human-readable append-only audit log and is
 **not used to decide whether a notification was sent**. Keys include the
-civil day, event name and lead duration (`YYYY-MM-DD:Asr:15m`), or Hijri
+civil day, event name and lead duration (`YYYY-MM-DD:Asr:20m` for advance or `YYYY-MM-DD:Asr:0m` at prayer time), or Hijri
 `YYYY-MM-DD:fast` for White Days. Expired markers (60 days old) are pruned.
 
 The event is marked when queued to `notify-send`; KDE might suppress it
@@ -68,7 +70,8 @@ crossings/startup and wake guards, days 13/14/15, and Ramadan days 12–15.
 Live KDE acceptance still required:
 
 1. With desktop notifications enabled and Do Not Disturb off, verify a prayer
-   reminder approximately 15 minutes before a prayer, then restart Prayer
+   reminder approximately 20 minutes before a prayer and another at prayer time,
+   then restart Prayer
    Times and confirm it does not repeat.
 2. Observe a Sunrise or Midnight reminder; check Friday's Jumu'ah name.
 3. At the next Maghrib preceding Hijri 13, 14, or 15, confirm one White Days

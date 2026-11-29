@@ -11,7 +11,8 @@ local Notify = dofile(root .. 'lib/Notify.lua')
 local SCALE = settings.scale('prayer')
 local ENABLE_ATHAN = settings.boolean('behavior', 'athan_enabled', true)
 local NOTIFY_ENABLED = settings.boolean('behavior', 'notifications_enabled', true)
-local NOTIFY_LEAD = settings.number('behavior', 'notify_prayer_minutes', 15) * 60
+local NOTIFY_LEAD = settings.number('behavior', 'notify_prayer_minutes', 20) * 60
+local NOTIFY_AT_TIME = settings.boolean('behavior', 'notify_prayer_at_time', true)
 assert(NOTIFY_LEAD >= 0 and NOTIFY_LEAD <= 3600,
     'behavior.notify_prayer_minutes must be between 0 and 60')
 
@@ -209,26 +210,35 @@ local function check_athan(now, prayers)
     last_draw_time = now
 end
 
--- A reminder is issued only as the live process crosses the precise
--- lead-time threshold. A startup/restart inside the window is never treated
+-- Notifications are issued only as the live process crosses the precise
+-- advance or prayer-time threshold. A startup/restart inside the window is never treated
 -- as a crossing. Sunrise and Midnight come from the same extra-event schedule
 -- as the visible countdowns; do not substitute Lastthird for Midnight.
 local function check_notifications(now, prayers, extra)
-    if NOTIFY_ENABLED and NOTIFY_LEAD > 0 then
+    if NOTIFY_ENABLED then
         local events = {}
         for _, event in ipairs(prayers) do events[#events + 1] = event end
         if extra then events[#events + 1] = extra end
         for _, event in ipairs(events) do
-            local due = event.ts - NOTIFY_LEAD
-            if event.ts > now and Notify.crossed(last_notify_check, now, due, 15) then
-                local name = prayer_display_name(event.name, event.ts)
-                local title = name .. ' in ' .. string.format('%d', NOTIFY_LEAD / 60) .. ' minutes'
-                if name == 'Sunrise' then
-                    title = title .. ' — Fajr ends soon'
+            local name = prayer_display_name(event.name, event.ts)
+            local day_key = os.date('%Y-%m-%d', event.ts) .. ':' .. event.name
+            if NOTIFY_LEAD > 0 then
+                local due = event.ts - NOTIFY_LEAD
+                if event.ts > now and Notify.crossed(last_notify_check, now, due, 15) then
+                    local title = name .. ' in ' .. string.format('%d', NOTIFY_LEAD / 60) .. ' minutes'
+                    if name == 'Sunrise' then
+                        title = title .. ' — Fajr ends soon'
+                    end
+                    Notify.send_once(day_key .. ':' .. string.format('%d', NOTIFY_LEAD / 60) .. 'm',
+                        title, 'At ' .. os.date('%H:%M', event.ts), now)
                 end
-                local key = os.date('%Y-%m-%d', event.ts) .. ':' ..
-                    event.name .. ':' .. string.format('%d', NOTIFY_LEAD / 60) .. 'm'
-                Notify.send_once(key, title, 'At ' .. os.date('%H:%M', event.ts), now)
+            end
+            -- On-time alerts apply to the five prayers only, not Sunrise/Midnight.
+            -- Use a distinct key so the advance reminder cannot suppress the Athan alert.
+            if NOTIFY_AT_TIME and event.name ~= 'Sunrise' and event.name ~= 'Midnight'
+                and Notify.crossed(last_notify_check, now, event.ts, 15) then
+                Notify.send_once(day_key .. ':0m', name .. ' time',
+                    'It is time for ' .. name .. ' (' .. os.date('%H:%M', event.ts) .. ')', now)
             end
         end
     end

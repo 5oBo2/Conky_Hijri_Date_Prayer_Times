@@ -37,6 +37,11 @@ _G.cairo_rectangle = function() end
 _G.cairo_fill = function() end
 _G.cairo_set_line_width = function() end
 _G.cairo_stroke = function() end
+_G.cairo_pattern_create_linear = function() return {} end
+_G.cairo_pattern_add_color_stop_rgba = function() end
+_G.cairo_set_source = function() end
+_G.cairo_line_to = function() end
+_G.cairo_pattern_destroy = function() end
 _G.cairo_set_source_rgba = function(cr, r,g,b,a) cr.color={r,g,b,a} end
 local captured = {}
 _G.cairo_show_text = function(cr, value)
@@ -46,6 +51,7 @@ local surface = {acquire=function() return {} end, release=function() end}
 local Weather = {get=function() return nil end}
 local Icons = {code=function() return 0 end, draw=function() end}
 local accent_override
+local notify_lead_override, notify_at_time_override
 local fake_settings = {
     get=function(_, name, fallback)
         if name == 'next_prayer_color' then return accent_override or fallback end
@@ -55,9 +61,15 @@ local fake_settings = {
     date_weather_mode=function() return 'date_only' end,
     boolean=function(_, key, fallback)
         if key == 'athan_enabled' then return false end
+        if key == 'notify_prayer_at_time' and notify_at_time_override ~= nil then
+            return notify_at_time_override
+        end
         return fallback
     end,
     number=function(_, key, fallback)
+        if key == 'notify_prayer_minutes' and notify_lead_override ~= nil then
+            return notify_lead_override
+        end
         if fallback ~= nil then return fallback end
         return ({date_weather_clock_size=145, date_weather_hover_temp_size=82,
                  date_weather_icon_size=72, date_weather_icon_dx=0,
@@ -106,26 +118,48 @@ local function run_prayer(before, after, expected, title)
     return calls
 end
 
--- All five daily prayer thresholds, not only Asr.
+-- Each of the five prayers has an advance reminder AND a separate on-time alert.
 for _, item in ipairs({
-    {4,45,'Fajr'}, {11,45,'Dhuhr'}, {14,45,'Asr'},
-    {17,0,'Maghrib'}, {18,30,'Isha'},
+    {4,40,5,0,'Fajr'}, {11,40,12,0,'Dhuhr'}, {14,40,15,0,'Asr'},
+    {16,55,17,15,'Maghrib'}, {18,25,18,45,'Isha'},
 }) do
-    local due=timestamp(2026,11,23,item[1],item[2])
-    run_prayer(due-1,due,1,item[3] .. ' in 15 minutes')
+    local advance=timestamp(2026,11,23,item[1],item[2])
+    local at_time=timestamp(2026,11,23,item[3],item[4])
+    local sent=run_prayer(advance-1,advance,1,item[5] .. ' in 20 minutes')
+    assert(sent[1].key:find(':20m$', 1, false))
+    sent=run_prayer(at_time-1,at_time,1,item[5] .. ' time')
+    assert(sent[1].key:find(':0m$', 1, false))
 end
-local monday=timestamp(2026,11,23,14,44)
-local sent=run_prayer(monday+59, monday+60, 1, 'Asr in 15 minutes')
-assert(sent[1].key:find(':Asr:15m$', 1, false))
+local monday=timestamp(2026,11,23,14,39)
+local sent=run_prayer(monday+59, monday+60, 1, 'Asr in 20 minutes')
+assert(sent[1].key:find(':Asr:20m$', 1, false))
 run_prayer(timestamp(2026,11,23,14,50), timestamp(2026,11,23,14,50)+1, 0)
-run_prayer(timestamp(2026,11,23,14,45)+10, timestamp(2026,11,23,14,45)+11, 0)
-run_prayer(timestamp(2026,11,23,14,44), timestamp(2026,11,23,14,47), 0)
-run_prayer(timestamp(2026,11,23,6,14)+59, timestamp(2026,11,23,6,15), 1,
-           'Sunrise in 15 minutes — Fajr ends soon')
-run_prayer(timestamp(2026,11,24,0,14)+59, timestamp(2026,11,24,0,15), 1,
-           'Midnight in 15 minutes')
-run_prayer(timestamp(2026,11,27,11,44)+59, timestamp(2026,11,27,11,45), 1,
-           "Jumu'ah in 15 minutes")
+run_prayer(timestamp(2026,11,23,14,40)+10, timestamp(2026,11,23,14,40)+11, 0)
+run_prayer(timestamp(2026,11,23,14,39), timestamp(2026,11,23,14,42), 0)
+run_prayer(timestamp(2026,11,23,15,0)+10, timestamp(2026,11,23,15,0)+11, 0)
+run_prayer(timestamp(2026,11,23,14,59), timestamp(2026,11,23,15,2), 0)
+run_prayer(timestamp(2026,11,23,6,9)+59, timestamp(2026,11,23,6,10), 1,
+           'Sunrise in 20 minutes — Fajr ends soon')
+run_prayer(timestamp(2026,11,24,0,9)+59, timestamp(2026,11,24,0,10), 1,
+           'Midnight in 20 minutes')
+run_prayer(timestamp(2026,11,23,6,29)+59, timestamp(2026,11,23,6,30), 0)
+run_prayer(timestamp(2026,11,24,0,29)+59, timestamp(2026,11,24,0,30), 0)
+run_prayer(timestamp(2026,11,27,11,39)+59, timestamp(2026,11,27,11,40), 1,
+           "Jumu'ah in 20 minutes")
+run_prayer(timestamp(2026,11,27,11,59)+59, timestamp(2026,11,27,12,0), 1,
+           "Jumu'ah time")
+-- Settings are independent: turn off on-time alerts, or set advance lead to 0.
+notify_at_time_override=false
+run_prayer(timestamp(2026,11,23,14,59)+59, timestamp(2026,11,23,15,0), 0)
+notify_at_time_override=true
+notify_lead_override=0
+run_prayer(timestamp(2026,11,23,14,39)+59, timestamp(2026,11,23,14,40), 0)
+run_prayer(timestamp(2026,11,23,14,59)+59, timestamp(2026,11,23,15,0), 1, 'Asr time')
+notify_lead_override=35
+run_prayer(timestamp(2026,11,23,14,24)+59, timestamp(2026,11,23,14,25), 1,
+           'Asr in 35 minutes')
+notify_lead_override=nil
+notify_at_time_override=nil
 
 local function run_date(month, day, before, after, expected)
     calls={}; captured={}
@@ -211,4 +245,4 @@ accent_override = '#1296a5'
 run_date(7,14,timestamp(2026,11,23,17,14)+59,
     timestamp(2026,11,23,17,15),1)
 accent_override = nil
-print('Task 7: prayer threshold/reminder labels, restart/wake guard, three White Days and Ramadan suppression passed')
+print('Task 7: advance and at-time prayer notification labels, restart/wake guard, three White Days and Ramadan suppression passed')

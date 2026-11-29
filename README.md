@@ -165,13 +165,17 @@ Configure these `[behavior]` settings in `settings.ini` or through
 
 ```ini
 notifications_enabled = yes
-notify_prayer_minutes = 15
+notify_prayer_minutes = 20
+notify_prayer_at_time = yes
 notify_fasting_days = yes
 ```
 
 - Five prayers (Friday's Dhuhr is **Jumu'ah**), Sunrise and Midnight get a
   reminder as the widget crosses the configured lead-time threshold.
-  `notify_prayer_minutes` accepts `0..60`; **0 disables pre-event reminders**.
+  `notify_prayer_minutes` accepts `0..60` (default **20**); **0 disables pre-event reminders**.
+  With `notify_prayer_at_time = yes` (default), each of the five prayers also
+  gets a separate notification at prayer time, even when the lead is 0.
+  Setting it to `no` disables only those on-time notifications.
   Sunrise warns that Fajr is ending; Midnight is independent of the seventh
   column's Midnight / Last 3rd click toggle.
 - A Maghrib rollover to Hijri dates **13, 14, or 15** triggers a White Days
@@ -186,7 +190,7 @@ notify_fasting_days = yes
   coloring, and requires no additional setting.
 - Cold startup, widget restarts, and large sleep/wake time jumps do **not**
   backfill missed reminders. Prayer reminders are issued only on the live
-  15-minute threshold crossing. Fasting reminders require the Date widget to
+  configured lead-time or prayer-time threshold crossing. Fasting reminders require the Date widget to
   witness Maghrib, with two minutes for the next day's cache to arrive.
   Keep both widget autostart entries running across the transition.
 - Event keys are claimed atomically across processes and persist in
